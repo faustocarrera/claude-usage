@@ -75,6 +75,7 @@ class ClaudeUsage:
                         yield {
                             "timestamp": ts,
                             "model": msg.get("model", "unknown"),
+                            "session_id": entry.get("sessionId"),
                             "input_tokens": usage.get("input_tokens", 0) or 0,
                             "output_tokens": usage.get("output_tokens", 0) or 0,
                             "cache_creation_tokens": usage.get(
@@ -111,6 +112,7 @@ class ClaudeUsage:
                 "energy_wh": 0.0,
                 "water_l": 0.0,
                 "models": set(),
+                "sessions": set(),
             }
         )
 
@@ -128,6 +130,8 @@ class ClaudeUsage:
             g["cache_creation_tokens"] += r["cache_creation_tokens"]
             g["cache_read_tokens"] += r["cache_read_tokens"]
             g["models"].add(r["model"])
+            if r["session_id"]:
+                g["sessions"].add(r["session_id"])
 
             p = self.pricing_cache.price_for_model(r["model"])
             g["cost"] += (
@@ -151,6 +155,7 @@ class ClaudeUsage:
 
         headers = [
             period_label,
+            "Sessions",
             "Input",
             "Output",
             "Cache Create",
@@ -170,10 +175,13 @@ class ClaudeUsage:
             "energy_wh": 0.0,
             "water_l": 0.0,
         }
+        # Distinct across all rows: a session spanning periods counts once.
+        all_sessions = set()
         for key, g in groups.items():
             rows.append(
                 [
                     key,
+                    f"{len(g['sessions']):,}",
                     f"{g['input_tokens']:,}",
                     f"{g['output_tokens']:,}",
                     f"{g['cache_creation_tokens']:,}",
@@ -187,10 +195,12 @@ class ClaudeUsage:
             for k in ("input_tokens", "output_tokens", "cache_creation_tokens",
                        "cache_read_tokens", "cost", "energy_wh", "water_l"):
                 total[k] += g[k]
+            all_sessions |= g["sessions"]
 
         rows.append(
             [
                 "TOTAL",
+                f"{len(all_sessions):,}",
                 f"{total['input_tokens']:,}",
                 f"{total['output_tokens']:,}",
                 f"{total['cache_creation_tokens']:,}",
@@ -223,6 +233,7 @@ class ClaudeUsage:
         out = {}
         for key, g in groups.items():
             out[key] = {
+                "sessions": len(g["sessions"]),
                 "input_tokens": g["input_tokens"],
                 "output_tokens": g["output_tokens"],
                 "cache_creation_tokens": g["cache_creation_tokens"],
